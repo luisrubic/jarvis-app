@@ -39,6 +39,18 @@ class Telefono {
     }
   }
 
+  Future<bool> notificheAttive() async {
+    try {
+      return await _n.invokeMethod<bool>('notifAttivo') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> apriImpostazioniNotifiche() => _n.invokeMethod('notifImpostazioni');
+
+  Future<void> apriInfoApp() => _n.invokeMethod('infoApp');
+
   Future<void> apriImpostazioniAccessibilita() => _n.invokeMethod('a11yImpostazioni');
 
   /// Ritorna una riga di esito per ogni azione.

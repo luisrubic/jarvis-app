@@ -38,6 +38,7 @@ class _ImpostazioniScreenState extends State<ImpostazioniScreen> {
   }
 
   bool _controlloAttivo = false;
+  bool _notificheAttive = false;
 
   @override
   void initState() {
@@ -47,7 +48,13 @@ class _ImpostazioniScreenState extends State<ImpostazioniScreen> {
 
   Future<void> _aggiornaControllo() async {
     final attivo = await widget.telefono.controlloAttivo();
-    if (mounted) setState(() => _controlloAttivo = attivo);
+    final notifiche = await widget.telefono.notificheAttive();
+    if (mounted) {
+      setState(() {
+        _controlloAttivo = attivo;
+        _notificheAttive = notifiche;
+      });
+    }
   }
 
   void _avviso(String testo) {
@@ -279,6 +286,32 @@ class _ImpostazioniScreenState extends State<ImpostazioniScreen> {
               imp.riceviDalPc = v;
               imp.salva();
             },
+          ),
+          const Divider(height: 40),
+          const Text('Spese dalle notifiche della banca', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Text(_notificheAttive
+              ? 'Attivo: quando l\'app Intesa Sanpaolo notifica un pagamento con carta, Jarvis registra negozio, importo e data '
+                  'tra le spese. Le altre notifiche non vengono lette. Il testo del pagamento va solo al tuo server.'
+              : 'Spento. Tocca "Apri accesso alle notifiche", scegli "Jarvis" e accendilo. Se Android lo blocca '
+                  '("impostazione con limitazioni"): tocca "Apri info app" > menu ⋮ > Consenti impostazioni con limitazioni, poi riprova. '
+                  'Nell\'app della banca devono essere attive le notifiche dei pagamenti.'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => widget.telefono.apriImpostazioniNotifiche(),
+                icon: const Icon(Icons.notifications_active),
+                label: const Text('Apri accesso alle notifiche'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => widget.telefono.apriInfoApp(),
+                icon: const Icon(Icons.info_outline),
+                label: const Text('Apri info app'),
+              ),
+              IconButton(onPressed: _aggiornaControllo, icon: const Icon(Icons.refresh)),
+            ],
           ),
           const Divider(height: 40),
           const Text('Contatti fidati', style: TextStyle(fontWeight: FontWeight.bold)),

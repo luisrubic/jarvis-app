@@ -105,6 +105,18 @@ class MainActivity : FlutterActivity() {
                         torcia(call.argument<Boolean>("on") ?: false)
                         result.success(true)
                     }
+                    "notifAttivo" -> {
+                        val elenco = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: ""
+                        result.success(elenco.contains(packageName))
+                    }
+                    "notifImpostazioni" -> {
+                        lancia(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        result.success(true)
+                    }
+                    "infoApp" -> {
+                        lancia(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        result.success(true)
+                    }
                     "a11yAttivo" -> result.success(JarvisAccessibilityService.istanza != null)
                     "a11yImpostazioni" -> {
                         val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)

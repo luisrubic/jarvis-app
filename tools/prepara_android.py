@@ -36,6 +36,17 @@ SERVIZIO = """        <service
         </service>
 """
 
+SERVIZIO_NOTIFICHE = """        <service
+            android:name=".JarvisNotificationService"
+            android:exported="true"
+            android:label="Jarvis"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService"/>
+            </intent-filter>
+        </service>
+"""
+
 QUERIES = [
     '<intent><action android:name="android.speech.RecognitionService"/></intent>',
     '<intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>',
@@ -80,6 +91,8 @@ def main(cartella_android):
     testo = re.sub(r'(<application[^>]*?android:label=")[^"]*(")', r"\1Jarvis\2", testo, count=1)
     if "JarvisAccessibilityService" not in testo:
         testo = testo.replace("</application>", SERVIZIO + "    </application>", 1)
+    if "JarvisNotificationService" not in testo:
+        testo = testo.replace("</application>", SERVIZIO_NOTIFICHE + "    </application>", 1)
     mancanti = [q for q in QUERIES if q not in testo]
     if mancanti:
         blocco = "".join(f"        {q}\n" for q in mancanti)
