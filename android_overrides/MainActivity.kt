@@ -22,6 +22,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.telephony.SmsManager
 import io.flutter.embedding.android.FlutterActivity
@@ -61,9 +62,11 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "call" -> {
-                        chiama(call.argument<String>("numero")!!)
+                        chiama(call.argument<String>("numero")!!, call.argument<Boolean>("vivavoce") ?: true)
                         result.success(true)
                     }
+                    "speaker" -> result.success(vivavoce(call.argument<Boolean>("on") ?: true))
+                    "cercaContatti" -> result.success(cercaContatti(call.argument<String>("nome")!!))
                     "vibrate" -> {
                         vibra((call.argument<Int>("ms") ?: 300).toLong())
                         result.success(true)
@@ -215,19 +218,45 @@ class MainActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun chiama(numero: String) {
+    private fun chiama(numero: String, conVivavoce: Boolean) {
         if (!haPermesso(Manifest.permission.CALL_PHONE)) throw SecurityException("Permesso telefono mancante")
         val intent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", numero, null))
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivity(intent)
         // Vivavoce: tentativo "best effort", su alcuni telefoni Android lo impedisce.
-        handler.postDelayed({
-            try {
-                val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                audio.isSpeakerphoneOn = true
-            } catch (e: Exception) {
+        if (conVivavoce) handler.postDelayed({ vivavoce(true) }, 4000)
+    }
+
+    private fun vivavoce(acceso: Boolean): Boolean {
+        return try {
+            val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audio.isSpeakerphoneOn = acceso
+            audio.isSpeakerphoneOn == acceso
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Cerca in rubrica per nome (tutte le parole devono comparire). La rubrica resta sul telefono. */
+    private fun cercaContatti(nome: String): List<Map<String, String>> {
+        if (!haPermesso(Manifest.permission.READ_CONTACTS)) throw SecurityException("Permesso rubrica mancante")
+        val parole = nome.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(4)
+        if (parole.isEmpty()) return emptyList()
+        val where = parole.joinToString(" AND ") { "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?" }
+        val args = parole.map { "%$it%" }.toTypedArray()
+        val trovati = LinkedHashMap<String, Map<String, String>>()
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            where, args, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+        )?.use { c ->
+            while (c.moveToNext() && trovati.size < 8) {
+                val n = c.getString(0) ?: continue
+                val num = (c.getString(1) ?: continue).replace(Regex("[\\s\\-().]"), "")
+                if (num.isNotEmpty()) trovati.putIfAbsent(num, mapOf("nome" to n, "numero" to num))
             }
-        }, 4000)
+        }
+        return trovati.values.toList()
     }
 
     // ---------------------------------------------------------------- vibrazione

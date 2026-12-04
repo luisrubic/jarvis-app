@@ -54,6 +54,7 @@ class ServizioSos extends ChangeNotifier {
       Permission.phone: 'Telefono',
       Permission.microphone: 'Microfono',
       Permission.locationWhenInUse: 'Posizione',
+      Permission.contacts: 'Rubrica',
     };
     final mancanti = <String>[];
     for (final e in richieste.entries) {

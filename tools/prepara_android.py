@@ -18,7 +18,7 @@ from pathlib import Path
 PERMESSI = [
     "android.permission.INTERNET", "android.permission.CALL_PHONE", "android.permission.SEND_SMS",
     "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
-    "android.permission.RECORD_AUDIO", "android.permission.VIBRATE",
+    "android.permission.RECORD_AUDIO", "android.permission.VIBRATE", "android.permission.READ_CONTACTS",
     "com.android.alarm.permission.SET_ALARM",
 ]
 
