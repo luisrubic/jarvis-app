@@ -164,6 +164,27 @@ class Api {
   Future<Map<String, dynamic>> scontrino(String fileFoto) async =>
       (await _foto('/scontrino', fileFoto)) as Map<String, dynamic>;
 
+  /// Ultimo schema elettronico generato da Jarvis, o null se non ce ne sono.
+  Future<Map<String, dynamic>?> schemaUltimo() async {
+    final d = await _conErrori((base) => http.get(_uri(base, '/schema/ultimo'), headers: _intestazioni));
+    final s = (d as Map<String, dynamic>)['schema'];
+    return s == null ? null : Map<String, dynamic>.from(s as Map);
+  }
+
+  Future<Map<String, dynamic>> pastiOggi() async {
+    final d = await _conErrori((base) => http.get(_uri(base, '/pasti/oggi'), headers: _intestazioni));
+    return d as Map<String, dynamic>;
+  }
+
+  /// Stima le calorie da una foto: ritorna {pasto, oggi}.
+  Future<Map<String, dynamic>> pastoFoto(String fileFoto) async =>
+      (await _foto('/pasti/foto', fileFoto)) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> pastoRimuovi(String id) async {
+    final d = await _conErrori((base) => http.delete(_uri(base, '/pasti/$id'), headers: _intestazioni));
+    return d as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> reportMese([String? mese]) async {
     final d = await _conErrori((base) => http.get(
           _uri(base, '/spese/report', mese == null ? null : {'mese': mese}),

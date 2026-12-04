@@ -186,8 +186,8 @@ class _ImpostazioniScreenState extends State<ImpostazioniScreen> {
             title: Text('Pausa di silenzio: ${imp.pausaVoce} secondi'),
             subtitle: Slider(
               min: 2,
-              max: 10,
-              divisions: 8,
+              max: 15,
+              divisions: 13,
               value: imp.pausaVoce.toDouble(),
               onChanged: (v) {
                 imp.pausaVoce = v.round();

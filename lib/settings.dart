@@ -31,7 +31,7 @@ class Impostazioni extends ChangeNotifier {
   bool muto = false;
   bool riceviDalPc = false; // il telefono ritira i comandi chiesti a Jarvis dal PC
   bool conversazione = true; // dopo la risposta Jarvis si rimette in ascolto da solo
-  int pausaVoce = 4; // secondi di silenzio prima di considerare finito il comando
+  int pausaVoce = 7; // secondi di silenzio prima di considerare finito il comando
   String indirizzoCasa = ''; // dove ti porta Jarvis quando dici "portami a casa"
   String indirizzoLavoro = '';
   List<Fidato> fidati = [];
@@ -48,7 +48,13 @@ class Impostazioni extends ChangeNotifier {
     muto = _p.getBool('muto') ?? false;
     riceviDalPc = _p.getBool('riceviDalPc') ?? false;
     conversazione = _p.getBool('conversazione') ?? true;
-    pausaVoce = _p.getInt('pausaVoce') ?? 4;
+    pausaVoce = _p.getInt('pausaVoce') ?? 7;
+    if (!(_p.getBool('pausaVoce7') ?? false)) {
+      // una volta sola: chi aveva ancora i 4 secondi di prima passa ai 7 nuovi
+      if (pausaVoce < 7) pausaVoce = 7;
+      await _p.setBool('pausaVoce7', true);
+      await _p.setInt('pausaVoce', pausaVoce);
+    }
     indirizzoCasa = _p.getString('indirizzoCasa') ?? '';
     indirizzoLavoro = _p.getString('indirizzoLavoro') ?? '';
     final grezzo = _p.getString('fidati');

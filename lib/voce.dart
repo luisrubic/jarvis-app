@@ -71,17 +71,18 @@ class Voce {
   }
 
   /// Un singolo tratto di ascolto. Ritorna le parole capite fino a quel momento.
-  Future<String> _segmento(int secondi) async {
+  Future<String> _segmento(int secondi, int pausa, void Function(String)? parziale) async {
     final fine = Completer<String>();
     _fine = fine;
     _ultimo = '';
     await _stt.listen(
       localeId: 'it_IT',
       listenFor: Duration(seconds: secondi),
-      pauseFor: Duration(seconds: min(secondi, 6)),
+      pauseFor: Duration(seconds: max(3, pausa)),
       listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: false),
       onResult: (r) {
         _ultimo = r.recognizedWords;
+        parziale?.call(_ultimo);
         if (r.finalResult) _chiudiSegmento();
       },
     );
@@ -94,10 +95,12 @@ class Voce {
     );
   }
 
-  /// Ascolta fino a [secondi] in tutto. Dopo ogni frase aspetta ancora [pausa] secondi di silenzio
-  /// prima di darla per finita, così puoi fare pause nel comando. Ritorna '' se non senti nulla.
+  /// Ascolta fino a [secondi] in tutto e finisce solo dopo [pausa] secondi di silenzio vero:
+  /// il riconoscimento di Android si ferma da solo dopo un paio di secondi, quindi lo si riavvia finché
+  /// non passa l'intera pausa senza parole. Così puoi fermarti a pensare in mezzo al comando.
+  /// [parziale] riceve il testo capito finora (per mostrarlo a schermo). Ritorna '' se non senti nulla.
   /// Si può chiudere prima con [fermaAscolto] (invia quello che ha capito) o [annullaAscolto] (scarta).
-  Future<String> ascolta({int secondi = 30, int pausa = 4}) async {
+  Future<String> ascolta({int secondi = 60, int pausa = 7, void Function(String)? parziale}) async {
     try {
       await ferma();
       if (!_sttPronto) {
@@ -110,16 +113,26 @@ class Voce {
       _fermaRichiesto = false;
       final totale = StringBuffer();
       final limite = DateTime.now().add(Duration(seconds: secondi));
+      var ultimaParola = DateTime.now();
       while (!_annullato && DateTime.now().isBefore(limite)) {
         final restante = max(1, limite.difference(DateTime.now()).inSeconds);
-        final durata = totale.isEmpty ? restante : min(pausa, restante);
         final inizio = DateTime.now();
-        final parole = (await _segmento(durata)).trim();
+        final prima = totale.toString();
+        final parole = (await _segmento(restante, pausa, (p) {
+          parziale?.call(prima.isEmpty ? p : '$prima $p');
+        }))
+            .trim();
         if (_annullato) return '';
-        if (parole.isNotEmpty) totale.write(totale.isEmpty ? parole : ' $parole');
+        if (parole.isNotEmpty) {
+          totale.write(totale.isEmpty ? parole : ' $parole');
+          ultimaParola = DateTime.now();
+        }
         if (_fermaRichiesto) break;
-        if (parole.isEmpty && totale.isNotEmpty) break; // silenzio dopo il comando: fine
-        if (parole.isEmpty && DateTime.now().difference(inizio).inMilliseconds < 700) break; // errore immediato
+        final silenzio = DateTime.now().difference(ultimaParola);
+        if (totale.isNotEmpty && silenzio >= Duration(seconds: pausa)) break; // finito di parlare
+        if (totale.isEmpty && silenzio > const Duration(seconds: 12)) break; // nessuno parla
+        if (totale.isEmpty && DateTime.now().difference(inizio).inMilliseconds < 700) break; // errore immediato
+        await Future<void>.delayed(const Duration(milliseconds: 150));
       }
       return _annullato ? '' : totale.toString().trim();
     } catch (_) {

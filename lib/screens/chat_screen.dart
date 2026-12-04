@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../dialoghi.dart';
+import '../hud.dart';
 import '../settings.dart';
 import '../telefono.dart';
 import '../voce.dart';
@@ -30,6 +31,58 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _occupato = false;
   bool _ascolto = false;
   int _sessione = 0; // si incrementa per interrompere la conversazione vocale in corso
+  String _parziale = ''; // quello che stai dicendo, in tempo reale
+  bool _errore = false;
+  String? _schemaVisto;
+
+  @override
+  void initState() {
+    super.initState();
+    _ricordaSchema();
+  }
+
+  /// All'avvio segna l'ultimo schema già esistente, così non si riapre da solo.
+  Future<void> _ricordaSchema() async {
+    try {
+      final s = await widget.api.schemaUltimo();
+      _schemaVisto = s == null ? null : '${s['id']}';
+    } catch (_) {}
+  }
+
+  /// Dopo una risposta: se Jarvis ha generato uno schema nuovo, lo apre.
+  Future<void> _controllaSchema() async {
+    try {
+      final s = await widget.api.schemaUltimo();
+      if (s == null || '${s['id']}' == _schemaVisto || !mounted) return;
+      _schemaVisto = '${s['id']}';
+      await _pannello(SchemaHud(schema: s));
+    } catch (_) {}
+  }
+
+  Future<void> _pannello(Widget contenuto) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF071526),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+            child: SingleChildScrollView(child: contenuto),
+          ),
+        ),
+      ),
+    );
+  }
+
+  StatoHud _stato(bool parlando) {
+    if (_errore) return StatoHud.errore;
+    if (_ascolto) return StatoHud.ascolto;
+    if (_occupato) return StatoHud.pensiero;
+    if (parlando) return StatoHud.parla;
+    return StatoHud.inattivo;
+  }
 
   @override
   void dispose() {
@@ -69,13 +122,20 @@ class _ChatScreenState extends State<ChatScreen> {
       if (!mounted) return;
       setState(() => _messaggi.add(_Messaggio(r.testo, false)));
       if (mounted) setState(() => _occupato = false); // da qui si può già dare un nuovo comando
+      _controllaSchema();
       final lettura = widget.imp.muto ? Future<void>.value() : widget.voce.parla(r.testo);
       await _azioni(r);
       await lettura;
       continua = vocale && widget.imp.conversazione && sessione == _sessione;
     } on ApiErrore catch (e) {
       if (!mounted) return;
-      setState(() => _messaggi.add(_Messaggio('⚠ ${e.messaggio}', false)));
+      setState(() {
+        _messaggi.add(_Messaggio('⚠ ${e.messaggio}', false));
+        _errore = true;
+      });
+      Future<void>.delayed(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _errore = false);
+      });
     } finally {
       if (mounted) setState(() => _occupato = false);
       _inFondo();
@@ -111,10 +171,21 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     final sessione = ++_sessione;
     await widget.voce.ferma();
-    setState(() => _ascolto = true);
-    final testo = await widget.voce.ascolta(pausa: widget.imp.pausaVoce);
+    setState(() {
+      _ascolto = true;
+      _parziale = '';
+    });
+    final testo = await widget.voce.ascolta(
+      pausa: widget.imp.pausaVoce,
+      parziale: (p) {
+        if (mounted) setState(() => _parziale = p);
+      },
+    );
     if (!mounted) return;
-    setState(() => _ascolto = false);
+    setState(() {
+      _ascolto = false;
+      _parziale = '';
+    });
     if (sessione != _sessione) return; // interrotto da "Ferma" o da un altro comando
     if (testo.isNotEmpty) {
       await _invia(testo, vocale: true);
@@ -135,18 +206,70 @@ class _ChatScreenState extends State<ChatScreen> {
     final colori = Theme.of(context).colorScheme;
     return Column(
       children: [
-        ListTile(
-          title: const Text('JARVIS', style: TextStyle(letterSpacing: 4, fontWeight: FontWeight.bold)),
-          trailing: IconButton(
-            tooltip: widget.imp.muto ? 'Voce spenta' : 'Voce accesa',
-            icon: Icon(widget.imp.muto ? Icons.volume_off : Icons.volume_up),
-            onPressed: () async {
-              widget.imp.muto = !widget.imp.muto;
-              await widget.imp.salva();
-              if (mounted) setState(() {});
-            },
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text('J.A.R.V.I.S.',
+                    style: TextStyle(letterSpacing: 5, fontWeight: FontWeight.bold, color: Color(0xFF2AD4FF))),
+              ),
+              IconButton(
+                tooltip: 'Ultimo schema elettronico',
+                icon: const Icon(Icons.developer_board),
+                onPressed: () async {
+                  try {
+                    final s = await widget.api.schemaUltimo();
+                    if (!mounted) return;
+                    if (s == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('Nessuno schema: chiedi "collega un sensore DHT11 a un Arduino".')));
+                    } else {
+                      await _pannello(SchemaHud(schema: s));
+                    }
+                  } on ApiErrore catch (e) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.messaggio)));
+                  }
+                },
+              ),
+              IconButton(
+                tooltip: 'Calorie di oggi',
+                icon: const Icon(Icons.restaurant),
+                onPressed: () => _pannello(PastiHud(api: widget.api)),
+              ),
+              IconButton(
+                tooltip: widget.imp.muto ? 'Voce spenta' : 'Voce accesa',
+                icon: Icon(widget.imp.muto ? Icons.volume_off : Icons.volume_up),
+                onPressed: () async {
+                  widget.imp.muto = !widget.imp.muto;
+                  await widget.imp.salva();
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
           ),
         ),
+        if (MediaQuery.of(context).viewInsets.bottom == 0)
+          ValueListenableBuilder<bool>(
+            valueListenable: widget.voce.parlando,
+            builder: (_, parlando, __) {
+              final stato = _stato(parlando);
+              return Column(
+                children: [
+                  GestureDetector(
+                    onTap: _parla,
+                    child: OrbitaHud(stato: stato, dimensione: 190),
+                  ),
+                  Text(etichetteStato[stato]!, style: const TextStyle(letterSpacing: 4, fontSize: 12, color: Colors.white60)),
+                  if (_parziale.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+                      child: Text(_parziale, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+                    ),
+                ],
+              );
+            },
+          ),
         Expanded(
           child: _messaggi.isEmpty
               ? const Center(child: Text('Scrivi o premi il microfono.'))
